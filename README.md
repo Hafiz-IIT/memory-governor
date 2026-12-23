@@ -59,6 +59,12 @@ The second-stage implementation in `retention_policy.py` adds provenance-aware a
 - retention-policy layer
 - deterministic tests + CI
 
+## Security and trust boundaries
+
+The poison screen is a narrow, deterministic phrase heuristic. It normalizes Unicode compatibility forms and removes Unicode format-control characters before checking a small denylist. This reduces a few trivial obfuscations; it does not detect semantic prompt injection, paraphrases, malicious tool instructions, or every Unicode confusable.
+
+The provenance and sensitivity fields are labels supplied by the caller, not cryptographically authenticated identities or authorization claims. Scope filtering is application-level filtering inside this SQLite prototype, not a deployed multi-tenant security boundary. The audit table is stored in the same database and is not tamper-evident. No encryption-at-rest or formal privacy guarantee is provided.
+
 ## Design principle
 
 A memory can be **stored without being trusted**. Retrieval policy is therefore separate from persistence.
