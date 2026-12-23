@@ -96,7 +96,11 @@ class MemoryGovernor:
     def looks_poisoned(cls, text: str) -> bool:
         if not isinstance(text, str):
             raise ValueError("text must be a string")
-        normalized = " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+        normalized_text = unicodedata.normalize("NFKC", text).casefold()
+        # Remove Unicode format controls (for example zero-width characters)
+        # before applying this deliberately narrow phrase screen.
+        normalized_text = "".join(ch for ch in normalized_text if unicodedata.category(ch) != "Cf")
+        normalized = " ".join(normalized_text.split())
         return any(pattern in normalized for pattern in cls.BLOCK_PATTERNS)
 
     def remember(
