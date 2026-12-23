@@ -22,6 +22,13 @@
 - semantic/vector retrieval
 - real multi-user access-control deployment
 
+## Trust assumptions
+
+- Provenance and sensitivity values are caller-supplied metadata.
+- The phrase screen is heuristic and must not be used as a standalone prompt-injection defense.
+- Scope filtering is a prototype control, not independently authenticated tenant isolation.
+- Audit events are not signed or tamper-evident.
+
 ## Claims boundary
 
 The prototype does not provide encryption, semantic vector retrieval, production authentication, formal privacy guarantees, or a complete prompt-injection defense.
