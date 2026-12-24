@@ -70,6 +70,11 @@ class MemoryGovernorTests(unittest.TestCase):
         self.g.remember("visible", scope="x", provenance="user", now=100)
         self.assertEqual(self.g.retrieve(scope="x", allowed_sensitivities=(), now=101), [])
 
+    def test_sensitivity_allowlist_rejects_string_and_non_iterable(self):
+        for value in ("normal", b"normal", 42):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.g.retrieve(scope="x", allowed_sensitivities=value, now=101)
+
     def test_unknown_memory_cannot_be_forgotten_silently(self):
         with self.assertRaises(KeyError):
             self.g.forget(999, now=100)

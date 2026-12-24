@@ -145,7 +145,12 @@ class MemoryGovernor:
         now = time.time() if now is None else now
         self._validate_text_field(scope, "scope")
         self._validate_time(now)
-        allowed = tuple(allowed_sensitivities)
+        if isinstance(allowed_sensitivities, (str, bytes)):
+            raise ValueError("allowed_sensitivities must be an iterable of non-empty strings, not a string")
+        try:
+            allowed = tuple(allowed_sensitivities)
+        except TypeError as exc:
+            raise ValueError("allowed_sensitivities must be an iterable of non-empty strings") from exc
         if any(not isinstance(value, str) or not value.strip() for value in allowed):
             raise ValueError("allowed_sensitivities must contain non-empty strings")
 
