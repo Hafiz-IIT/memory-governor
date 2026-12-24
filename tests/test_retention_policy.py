@@ -30,5 +30,35 @@ class RetentionPolicyTests(unittest.TestCase):
         )
 
 
+    def test_policy_rejects_invalid_age_configuration(self):
+        for invalid in (-1, float("nan"), float("inf"), True):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "max_age_seconds"):
+                    RetentionPolicy(max_age_seconds=invalid)
+
+    def test_policy_rejects_malformed_allowlists(self):
+        with self.assertRaisesRegex(ValueError, "allowed_sensitivities"):
+            RetentionPolicy(allowed_sensitivities="normal")
+        with self.assertRaisesRegex(ValueError, "allowed_sensitivities"):
+            RetentionPolicy(allowed_sensitivities=("normal", " "))
+        with self.assertRaisesRegex(ValueError, "allowed_provenances"):
+            RetentionPolicy(allowed_provenances=frozenset({"user", ""}))
+
+    def test_future_dated_memory_is_not_retained(self):
+        g = MemoryGovernor()
+        g.remember("future", scope="x", provenance="user", now=300)
+        policy = RetentionPolicy(max_age_seconds=50)
+        self.assertEqual(governed_retrieve(g, scope="x", policy=policy, now=200), [])
+
+    def test_policy_rejects_invalid_evaluation_time(self):
+        g = MemoryGovernor()
+        g.remember("memory", scope="x", provenance="user", now=100)
+        policy = RetentionPolicy()
+        for invalid in (float("nan"), float("inf"), True):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "now"):
+                    governed_retrieve(g, scope="x", policy=policy, now=invalid)
+
+
 if __name__ == "__main__":
     unittest.main()
