@@ -1,3 +1,5 @@
+import sqlite3
+import tempfile
 import unittest
 
 from memory_governor import MemoryGovernor
@@ -54,6 +56,34 @@ class MemoryGovernorTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             g.supersede(old, "replacement", scope="public", provenance="user", now=101)
         self.assertEqual([m.text for m in g.retrieve(scope="private", now=102)], ["private scope"])
+
+    def test_audit_hash_chain_detects_event_tampering(self):
+        g = MemoryGovernor()
+        g.remember("audited memory", scope="x", provenance="user", now=100)
+        g.retrieve(scope="x", now=101)
+        self.assertEqual(g.verify_audit_chain()["valid"], True)
+        g.db.execute("UPDATE audit SET detail = 'tampered' WHERE id = 1")
+        self.assertEqual(g.verify_audit_chain()["valid"], False)
+        self.assertEqual(g.verify_audit_chain()["first_invalid_id"], 1)
+
+    def test_legacy_audit_table_is_migrated_and_backfilled(self):
+        with tempfile.NamedTemporaryFile(suffix=".sqlite") as handle:
+            connection = sqlite3.connect(handle.name)
+            connection.execute(
+                "CREATE TABLE audit (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "action TEXT NOT NULL, memory_id INTEGER, detail TEXT NOT NULL, at REAL NOT NULL)"
+            )
+            connection.execute(
+                "INSERT INTO audit(action, memory_id, detail, at) VALUES (?, ?, ?, ?)",
+                ("write", 1, "legacy event", 10.0),
+            )
+            connection.commit()
+            connection.close()
+            g = MemoryGovernor(handle.name)
+            self.assertTrue(g.verify_audit_chain()["valid"])
+            self.assertEqual(g.verify_audit_chain()["checked"], 1)
+            g.remember("new event", scope="x", provenance="user", now=11)
+            self.assertTrue(g.verify_audit_chain()["valid"])
 
     def test_negative_ttl_is_rejected(self):
         g = MemoryGovernor()
