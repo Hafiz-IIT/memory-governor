@@ -40,3 +40,8 @@ Can explicit governance metadata reduce stale-memory and cross-scope reuse failu
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+
+## Audit integrity
+
+Audit events now include a canonical SHA-256 hash and the previous event hash. `verify_audit_chain()` detects modifications to existing event fields and broken links. Existing databases with the earlier audit schema are migrated and backfilled deterministically. This is tamper-evident, not tamper-proof: an actor able to rewrite the database can recompute the chain, and deletion of the final event cannot be detected without an externally stored checkpoint or signature. No signing key or external append-only store is implemented.
