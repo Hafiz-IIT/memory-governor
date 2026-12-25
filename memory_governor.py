@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import hmac
+import json
 import math
 import sqlite3
 import time
@@ -50,10 +53,22 @@ class MemoryGovernor:
                 action TEXT NOT NULL,
                 memory_id INTEGER,
                 detail TEXT NOT NULL,
-                at REAL NOT NULL
+                at REAL NOT NULL,
+                prev_hash TEXT,
+                event_hash TEXT
             );
             """
         )
+        columns = {row["name"] for row in self.db.execute("PRAGMA table_info(audit)")}
+        if "prev_hash" not in columns:
+            self.db.execute("ALTER TABLE audit ADD COLUMN prev_hash TEXT")
+        if "event_hash" not in columns:
+            self.db.execute("ALTER TABLE audit ADD COLUMN event_hash TEXT")
+        missing_hashes = self.db.execute(
+            "SELECT 1 FROM audit WHERE event_hash IS NULL OR event_hash = '' LIMIT 1"
+        ).fetchone()
+        if missing_hashes is not None:
+            self._backfill_audit_chain()
 
     @classmethod
     def looks_poisoned(cls, text: str) -> bool:
@@ -199,13 +214,62 @@ class MemoryGovernor:
         ):
             raise ValueError("ttl_seconds must be finite and non-negative")
 
+    @staticmethod
+    def _audit_digest(event: dict) -> str:
+        canonical = json.dumps(
+            event, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
+
+    def _backfill_audit_chain(self) -> None:
+        previous = "0" * 64
+        rows = self.db.execute("SELECT id, action, memory_id, detail, at FROM audit ORDER BY id").fetchall()
+        with self.db:
+            for row in rows:
+                event = {
+                    "id": row["id"], "action": row["action"], "memory_id": row["memory_id"],
+                    "detail": row["detail"], "at": row["at"], "prev_hash": previous,
+                }
+                digest = self._audit_digest(event)
+                self.db.execute(
+                    "UPDATE audit SET prev_hash = ?, event_hash = ? WHERE id = ?",
+                    (previous, digest, row["id"]),
+                )
+                previous = digest
+
+    def verify_audit_chain(self) -> dict:
+        previous = "0" * 64
+        checked = 0
+        for row in self.db.execute("SELECT * FROM audit ORDER BY id"):
+            event = {
+                "id": row["id"], "action": row["action"], "memory_id": row["memory_id"],
+                "detail": row["detail"], "at": row["at"], "prev_hash": row["prev_hash"],
+            }
+            expected = self._audit_digest(event)
+            if row["prev_hash"] != previous or not isinstance(row["event_hash"], str) or not hmac.compare_digest(
+                row["event_hash"], expected
+            ):
+                return {"valid": False, "checked": checked, "first_invalid_id": row["id"]}
+            previous = row["event_hash"]
+            checked += 1
+        return {"valid": True, "checked": checked, "first_invalid_id": None}
+
     def audit_events(self) -> list[dict]:
         return [dict(row) for row in self.db.execute("SELECT * FROM audit ORDER BY id")]
 
     def _audit(self, action: str, memory_id: int | None, detail: str, at: float) -> None:
+        last = self.db.execute("SELECT event_hash FROM audit ORDER BY id DESC LIMIT 1").fetchone()
+        previous = last["event_hash"] if last is not None else "0" * 64
+        event_id = self.db.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM audit").fetchone()[0]
+        event = {
+            "id": event_id, "action": action, "memory_id": memory_id,
+            "detail": detail, "at": at, "prev_hash": previous,
+        }
+        digest = self._audit_digest(event)
         self.db.execute(
-            "INSERT INTO audit(action, memory_id, detail, at) VALUES (?, ?, ?, ?)",
-            (action, memory_id, detail, at),
+            "INSERT INTO audit(id, action, memory_id, detail, at, prev_hash, event_hash) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (event_id, action, memory_id, detail, at, previous, digest),
         )
 
     @staticmethod
