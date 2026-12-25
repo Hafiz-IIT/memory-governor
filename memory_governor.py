@@ -263,13 +263,13 @@ class MemoryGovernor:
         event_id = self.db.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM audit").fetchone()[0]
         event = {
             "id": event_id, "action": action, "memory_id": memory_id,
-            "detail": detail, "at": at, "prev_hash": previous,
+            "detail": detail, "at": float(at), "prev_hash": previous,
         }
         digest = self._audit_digest(event)
         self.db.execute(
             "INSERT INTO audit(id, action, memory_id, detail, at, prev_hash, event_hash) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (event_id, action, memory_id, detail, at, previous, digest),
+            (event_id, action, memory_id, detail, float(at), previous, digest),
         )
 
     @staticmethod
