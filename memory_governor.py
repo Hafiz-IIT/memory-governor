@@ -237,9 +237,25 @@ class MemoryGovernor:
                 )
                 previous = digest
 
-    def verify_audit_chain(self) -> dict:
+    def audit_checkpoint(self) -> dict:
+        """Return a tail checkpoint that callers must store outside this database.
+
+        The checkpoint detects later tail truncation only if its integrity and
+        freshness are protected independently (for example, signed and stored
+        in a separate trusted system).
+        """
+        row = self.db.execute(
+            "SELECT id, event_hash FROM audit ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        return {
+            "last_id": int(row["id"]) if row is not None else 0,
+            "last_hash": row["event_hash"] if row is not None else "0" * 64,
+        }
+
+    def verify_audit_chain(self, checkpoint: dict | None = None) -> dict:
         previous = "0" * 64
         checked = 0
+        last_id = 0
         for row in self.db.execute("SELECT * FROM audit ORDER BY id"):
             event = {
                 "id": row["id"], "action": row["action"], "memory_id": row["memory_id"],
@@ -249,10 +265,32 @@ class MemoryGovernor:
             if row["prev_hash"] != previous or not isinstance(row["event_hash"], str) or not hmac.compare_digest(
                 row["event_hash"], expected
             ):
-                return {"valid": False, "checked": checked, "first_invalid_id": row["id"]}
+                return {"valid": False, "checked": checked, "first_invalid_id": row["id"],
+                        "checkpoint_match": None}
             previous = row["event_hash"]
+            last_id = int(row["id"])
             checked += 1
-        return {"valid": True, "checked": checked, "first_invalid_id": None}
+        if checkpoint is not None:
+            if (
+                not isinstance(checkpoint, dict)
+                or set(checkpoint) != {"last_id", "last_hash"}
+                or isinstance(checkpoint.get("last_id"), bool)
+                or not isinstance(checkpoint.get("last_id"), int)
+                or checkpoint["last_id"] < 0
+                or not isinstance(checkpoint.get("last_hash"), str)
+                or not hmac.compare_digest(checkpoint["last_hash"], "0" * 64 if checkpoint["last_id"] == 0 else checkpoint["last_hash"])
+            ):
+                return {"valid": False, "checked": checked, "first_invalid_id": None,
+                        "checkpoint_match": False}
+            matches = (
+                checkpoint["last_id"] == last_id
+                and hmac.compare_digest(checkpoint["last_hash"], previous)
+            )
+            if not matches:
+                return {"valid": False, "checked": checked, "first_invalid_id": None,
+                        "checkpoint_match": False}
+        return {"valid": True, "checked": checked, "first_invalid_id": None,
+                "checkpoint_match": True if checkpoint is not None else None}
 
     def audit_events(self) -> list[dict]:
         return [dict(row) for row in self.db.execute("SELECT * FROM audit ORDER BY id")]
