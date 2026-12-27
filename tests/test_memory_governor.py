@@ -66,6 +66,21 @@ class MemoryGovernorTests(unittest.TestCase):
         self.assertEqual(g.verify_audit_chain()["valid"], False)
         self.assertEqual(g.verify_audit_chain()["first_invalid_id"], 1)
 
+    def test_audit_chain_documents_interior_deletion_and_tail_truncation_limits(self):
+        interior = MemoryGovernor()
+        interior.remember("first", scope="x", provenance="user", now=100)
+        interior.retrieve(scope="x", now=101)
+        interior.remember("third", scope="x", provenance="user", now=102)
+        interior.db.execute("DELETE FROM audit WHERE id = 2")
+        self.assertFalse(interior.verify_audit_chain()["valid"])
+
+        tail = MemoryGovernor()
+        tail.remember("first", scope="x", provenance="user", now=100)
+        tail.remember("second", scope="x", provenance="user", now=101)
+        tail.db.execute("DELETE FROM audit WHERE id = 2")
+        # Without an external checkpoint, a removed final event is undetectable.
+        self.assertTrue(tail.verify_audit_chain()["valid"])
+
     def test_legacy_audit_table_is_migrated_and_backfilled(self):
         with tempfile.NamedTemporaryFile(suffix=".sqlite") as handle:
             connection = sqlite3.connect(handle.name)
