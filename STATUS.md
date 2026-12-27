@@ -14,7 +14,7 @@
 - Provenance and sensitivity values are caller-supplied metadata, not authenticated identity claims.
 - The phrase screen is heuristic and is not a standalone prompt-injection defense.
 - Scope filtering is a prototype control, not independently authenticated tenant isolation.
-- The audit hash chain detects ordinary partial edits, deletion, insertion, and reordering when the verifier starts from the trusted genesis value. It is not signed, externally anchored, or protected by a secret key; an attacker able to rewrite the database and recompute the entire chain may forge a replacement history.
+- The audit hash chain detects edits to existing event payloads and many interior insertions, deletions, or reorderings when verification starts from the genesis value. It cannot detect tail truncation without an externally stored checkpoint, and it is not signed or protected by a secret key; an attacker able to rewrite the database and recompute the entire chain may forge a replacement history.
 - Deleting a memory row does not guarantee secure physical erasure from storage media, backups, or database journals.
 
 ## Research-stage / not claimed
