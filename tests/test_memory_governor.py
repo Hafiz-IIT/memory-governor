@@ -90,6 +90,17 @@ class MemoryGovernorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             g.remember("bad ttl", scope="x", provenance="user", ttl_seconds=-1, now=100)
 
+    def test_remember_and_supersede_reject_invalid_now_values(self):
+        g = MemoryGovernor()
+        old = g.remember("original", scope="x", provenance="user", now=100)
+        for invalid in (True, "101", float("nan"), float("inf")):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "now"):
+                g.remember("new", scope="x", provenance="user", now=invalid)
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "now"):
+                g.supersede(old, "replacement", scope="x", provenance="user", now=invalid)
+        self.assertEqual([m.text for m in g.retrieve(scope="x", now=102)], ["original"])
+        self.assertTrue(g.verify_audit_chain()["valid"])
+
     def test_empty_sensitivity_allowlist_returns_no_records(self):
         g = MemoryGovernor()
         g.remember("normal", scope="x", provenance="user", now=100)
