@@ -100,6 +100,30 @@ class MemoryGovernorTests(unittest.TestCase):
             g.remember("new event", scope="x", provenance="user", now=11)
             self.assertTrue(g.verify_audit_chain()["valid"])
 
+    def test_external_checkpoint_detects_tail_truncation(self):
+        g = MemoryGovernor()
+        g.remember("first", scope="x", provenance="user", now=100)
+        g.remember("second", scope="x", provenance="user", now=101)
+        checkpoint = g.audit_checkpoint()
+        self.assertTrue(g.verify_audit_chain(checkpoint)["valid"])
+        g.db.execute("DELETE FROM audit WHERE id = 2")
+        self.assertFalse(g.verify_audit_chain()["valid"] is False)  # local chain alone cannot see tail loss
+        result = g.verify_audit_chain(checkpoint)
+        self.assertFalse(result["valid"])
+        self.assertFalse(result["checkpoint_match"])
+
+    def test_checkpoint_rejects_malformed_values(self):
+        g = MemoryGovernor()
+        g.remember("one", scope="x", provenance="user", now=100)
+        for checkpoint in (
+            {}, {"last_id": True, "last_hash": "0" * 64},
+            {"last_id": -1, "last_hash": "0" * 64},
+            {"last_id": 1, "last_hash": ""},
+            {"last_id": 1, "last_hash": "0" * 64, "extra": 1},
+        ):
+            with self.subTest(checkpoint=checkpoint):
+                self.assertFalse(g.verify_audit_chain(checkpoint)["valid"])
+
     def test_negative_ttl_is_rejected(self):
         g = MemoryGovernor()
         with self.assertRaises(ValueError):
