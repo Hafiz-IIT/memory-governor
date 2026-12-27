@@ -204,8 +204,8 @@ class MemoryGovernor:
         if any(not isinstance(value, str) or not value.strip()
                for value in (text, scope, provenance, sensitivity)):
             raise ValueError("text, scope, provenance and sensitivity must be non-empty strings")
-        if not math.isfinite(now):
-            raise ValueError("now must be finite")
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now):
+            raise ValueError("now must be a finite number")
         if ttl_seconds is not None and (
             not isinstance(ttl_seconds, (int, float))
             or isinstance(ttl_seconds, bool)
