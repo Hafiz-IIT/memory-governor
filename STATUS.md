@@ -2,17 +2,20 @@
 
 ## Implemented
 
-- SQLite-backed persistent memory
-- scope-aware retrieval
-- provenance and sensitivity labels
-- TTL/expiry handling
-- explicit forgetting and superseding
-- transparent poisoning-pattern screening
-- auditable write/retrieve/forget events
-- Deterministic unit tests.
-- GitHub Actions unit-test workflow.
-- Reproducible example fixture.
-- Architecture and research documentation.
+- SQLite-backed persistent memory with scope-aware retrieval.
+- Provenance and sensitivity labels supplied by the caller.
+- TTL/expiry handling, explicit forgetting, and atomic superseding.
+- Heuristic phrase-based poisoning screen with explicit rejection events.
+- Hash-chained audit records for write/retrieve/forget/reject/supersede events.
+- Deterministic unit tests, GitHub Actions, and reproducible fixtures.
+
+## Trust assumptions and limitations
+
+- Provenance and sensitivity values are caller-supplied metadata, not authenticated identity claims.
+- The phrase screen is heuristic and is not a standalone prompt-injection defense.
+- Scope filtering is a prototype control, not independently authenticated tenant isolation.
+- The audit hash chain detects ordinary partial edits, deletion, insertion, and reordering when the verifier starts from the trusted genesis value. It is not signed, externally anchored, or protected by a secret key; an attacker able to rewrite the database and recompute the entire chain may forge a replacement history.
+- Deleting a memory row does not guarantee secure physical erasure from storage media, backups, or database journals.
 
 ## Research-stage / not claimed
 
@@ -21,17 +24,11 @@
 - production prompt-injection detection
 - semantic/vector retrieval
 - real multi-user access-control deployment
-
-## Trust assumptions
-
-- Provenance and sensitivity values are caller-supplied metadata.
-- The phrase screen is heuristic and must not be used as a standalone prompt-injection defense.
-- Scope filtering is a prototype control, not independently authenticated tenant isolation.
-- Audit events are not signed or tamper-evident.
+- real-agent longitudinal update/revocation validation
 
 ## Claims boundary
 
-The prototype does not provide encryption, semantic vector retrieval, production authentication, formal privacy guarantees, or a complete prompt-injection defense.
+The prototype is a deterministic local SQLite implementation. Synthetic lifecycle tests do not establish performance or reliability in deployed agents.
 
 ## Version
 
