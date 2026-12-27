@@ -55,7 +55,7 @@ The second-stage implementation in `retention_policy.py` adds provenance-aware a
 - TTL / expiry
 - explicit forgetting
 - memory-poison screening
-- audit logging
+- hash-chained audit logging with explicit tail-truncation limitation
 - retention-policy layer
 - deterministic tests + CI
 
@@ -63,7 +63,7 @@ The second-stage implementation in `retention_policy.py` adds provenance-aware a
 
 The poison screen is a narrow, deterministic phrase heuristic. It normalizes Unicode compatibility forms and removes Unicode format-control characters before checking a small denylist. This reduces a few trivial obfuscations; it does not detect semantic prompt injection, paraphrases, malicious tool instructions, or every Unicode confusable.
 
-The provenance and sensitivity fields are labels supplied by the caller, not cryptographically authenticated identities or authorization claims. Scope filtering is application-level filtering inside this SQLite prototype, not a deployed multi-tenant security boundary. The audit table is stored in the same database and is not tamper-evident. No encryption-at-rest or formal privacy guarantee is provided.
+The provenance and sensitivity fields are labels supplied by the caller, not cryptographically authenticated identities or authorization claims. Scope filtering is application-level filtering inside this SQLite prototype, not a deployed multi-tenant security boundary. The audit table is stored in the same SQLite database and is hash-chained. It detects ordinary event-payload edits and many interior insertions, deletions or reorderings when verification starts from the trusted genesis value. It cannot detect deletion of the final event without an external checkpoint, is not signed or externally anchored, and an attacker able to rewrite the database can recompute the chain. It is tamper-evident under a limited threat model, not a secure audit service. No encryption-at-rest or formal privacy guarantee is provided.
 
 ## Design principle
 
