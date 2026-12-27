@@ -278,7 +278,9 @@ class MemoryGovernor:
                 or not isinstance(checkpoint.get("last_id"), int)
                 or checkpoint["last_id"] < 0
                 or not isinstance(checkpoint.get("last_hash"), str)
-                or not hmac.compare_digest(checkpoint["last_hash"], "0" * 64 if checkpoint["last_id"] == 0 else checkpoint["last_hash"])
+                or len(checkpoint["last_hash"]) != 64
+                or any(ch not in "0123456789abcdef" for ch in checkpoint["last_hash"])
+                or (checkpoint["last_id"] == 0 and checkpoint["last_hash"] != "0" * 64)
             ):
                 return {"valid": False, "checked": checked, "first_invalid_id": None,
                         "checkpoint_match": False}
